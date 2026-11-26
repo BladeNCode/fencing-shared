@@ -1,6 +1,6 @@
 // Places a folded bout into the flat, id-keyed state shape.
 //
-// ⚠ THIS FILE ENCODES POINT ASSAUT'S STATE SHAPE. IT IS NOT SHARED API.
+// ⚠ THIS FILE ENCODES POINT CAPTURE'S STATE SHAPE. IT IS NOT SHARED API.
 //
 // It lives here only because Point Capture is currently the only consumer, and
 // it will be imported by the next app simply because it exists and works —

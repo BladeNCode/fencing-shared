@@ -72,6 +72,11 @@ export function playWarning(volume = 1) {
 // by taking a floor, since a barely-audible end-of-period defeats the
 // purpose.
 export function playPeriodEnd(volume = 1) {
+  // The floor below must not override an explicit mute. Volume and the
+  // enable toggle are independent settings, so a referee can reach volume 0
+  // with sound still "enabled" by dragging the slider down — and without
+  // this guard that silences every cue except the loudest one in the app.
+  if (!(volume > 0)) return;
   const level = Math.max(0.6, Math.min(1, volume));
   for (let i = 0; i < 3; i += 1) {
     setTimeout(() => tone({ frequency: 660, durationMs: 420, volume: level }), i * 520);
