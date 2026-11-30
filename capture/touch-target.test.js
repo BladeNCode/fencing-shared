@@ -83,17 +83,6 @@ describe('touch-target', () => {
     });
   });
 
-  describe('the flash that confirms a point registered', () => {
-    beforeEach(() => vi.useFakeTimers());
-
-    it('is set immediately and cleared on its own', () => {
-      key(el, 'Enter');
-      expect(el.hasAttribute('data-flash')).toBe(true);
-      vi.advanceTimersByTime(140);
-      expect(el.hasAttribute('data-flash')).toBe(false);
-    });
-  });
-
   describe('assistive technology', () => {
     it('presents as a button', () => {
       expect(el.getAttribute('role')).toBe('button');

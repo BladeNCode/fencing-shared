@@ -51,6 +51,20 @@ class CardRack extends AppElement {
         .card.red.on { background: #E5382F; }
         .card.black.on { background: #15181B; border-color: rgba(255,255,255,0.5); }
 
+        /* Cards never flash (see touch-target's momentary pulse, which is
+           reserved for a direct scoring gesture) — this is the only visual
+           confirmation a card was just given, and it marks the exact card
+           just issued, not the whole rack. The card-pending attribute's
+           value carries the card type, so a rack holding a card from an
+           earlier halt keeps its plain colour once a different card is the
+           pending one. Cleared, like touch-target's pending, when the
+           clock restarts. */
+        :host([card-pending="yellow"]) .card.yellow.on,
+        :host([card-pending="red"]) .card.red.on,
+        :host([card-pending="black"]) .card.black.on {
+          border: 2px solid var(--color-score-pending, #FFB300);
+        }
+
         @media (max-height: 600px) {
           .card { inline-size: 11px; block-size: 15px; font-size: 9px; }
         }

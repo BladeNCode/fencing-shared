@@ -48,7 +48,20 @@ class TouchTarget extends Gestures(AppElement) {
         :host {
           --field: var(--color-accent);
           --field-end: var(--color-accent-dark);
-          background: linear-gradient(165deg, var(--field), var(--field-end));
+          /* --field-angle is 165deg on side A, mirrored to 195deg on side
+             B (see :host([side="B"]) below) — the two halves sit side by
+             side, so an UN-mirrored gradient has each one restart its own
+             165deg sweep from its own left edge, meaning side A's right
+             edge (near the centre seam) sits late in its sweep (close to
+             --field-end) while side B's left edge, right next to it,
+             starts fresh (close to --field) — two different-looking
+             shades meeting at the seam even when --field is literally the
+             same colour on both (as it is during the cross-fill flash —
+             see #flash below). The seam divider used to paper over this;
+             it hides during a flash, which is what made it visible.
+             Mirroring B's angle makes the two sweeps continue each other
+             across the seam instead of each restarting. */
+          background: linear-gradient(var(--field-angle, 165deg), var(--field), var(--field-end));
           color: var(--color-field-ink, #fff);
           font-family: var(--font-family);
           cursor: pointer;
@@ -67,13 +80,10 @@ class TouchTarget extends Gestures(AppElement) {
         :host([side="B"]) {
           --field: var(--color-side-b-field, var(--color-side-b, var(--color-accent)));
           --field-end: var(--color-side-b-field-end, var(--color-side-b, var(--color-accent-dark)));
+          /* Horizontal mirror of A's 165deg: 360 - 165 = 195. */
+          --field-angle: 195deg;
         }
         :host(:focus-visible) { outline: 3px solid var(--color-field-ink, #fff); outline-offset: -5px; }
-
-        /* Momentary confirmation that the long-press registered — the score
-           itself updates a store round-trip later, which is too slow to feel
-           like a response to the gesture. */
-        :host([data-flash]) { filter: brightness(1.35); }
 
         #surface {
           block-size: 100%;
@@ -131,6 +141,125 @@ class TouchTarget extends Gestures(AppElement) {
         :host([running][side="B"]) #score { color: var(--color-side-b-score-active, #FFB3AD); }
         @media (prefers-reduced-motion: no-preference) {
           #score, #name { transition: opacity 240ms linear, color 240ms linear; }
+        }
+
+        /* Scoring while the clock is still running halts it in the same
+           instant [pending] is set here — which means this half's own
+           running-flood exit (the delayed 150ms + 150ms fade above) would
+           otherwise still be mid-transition while the name/score have
+           already jumped to amber, so for up to 300ms this half shows
+           amber text sitting on top of a background that hasn't caught up
+           yet. Dropping the flood instantly removes that lag; nothing
+           needs to ease here since [pending]'s own colour change below
+           isn't animating the background at all, just revealing this
+           half's already-settled colour underneath. */
+        :host([pending]) #surface::before { transition: none; }
+        /* "A point landed since the clock last stopped, and it hasn't been
+           restarted yet" — the gap this exists to close is a referee
+           unable to tell, mid-halt, whether they already logged the touch
+           they're looking at. Persists until play resumes (the page clears
+           the attribute on restart) rather than fading on its own, because
+           the question it answers doesn't go away after a second or two.
+           Never set together with [running] — the page clears it before
+           the clock starts — but :not([running]) keeps that true in CSS
+           too rather than relying on call order alone. */
+        :host([pending]:not([running])) #name {
+          color: var(--color-score-pending, #FFB300);
+          opacity: 1;
+          font-weight: var(--font-weight-bold);
+        }
+        :host([pending]:not([running])) #score {
+          color: var(--color-score-pending, #FFB300);
+        }
+
+        /* Cross-fill: the moment the OTHER half scores, this half briefly
+           takes on the scorer's colour too, so the whole field reads as
+           "a touch just landed" rather than only one side changing — see
+           capture-page's _beginCrossFlash. The scorer's own half never
+           needs this layer; it is already that colour at rest. Sits below
+           #name/#score (z-index 0 vs 1) so both stay legible through it —
+           only this half's own name/score recede below, since the one
+           that matters during a flash is the scorer's (already amber via
+           [pending], on the other half). */
+        #flash {
+          position: absolute;
+          inset: 0;
+          z-index: 0;
+          pointer-events: none;
+          opacity: 0;
+        }
+        /* var(--field-angle) here — not a literal angle — because this is
+           keyed on which half of the SCREEN this element physically is
+           (via its own [side], same as the base :host rule above), not on
+           whose colour it's showing. A flash-colour="A" cross-fill painted
+           on the side="B" host still needs B's mirrored 195deg, or it
+           breaks continuity with its own native colour at the seam the
+           same way the un-mirrored angle used to. */
+        :host([flash-color="A"]) #flash {
+          background: linear-gradient(var(--field-angle, 165deg),
+            var(--color-side-a-field, var(--color-side-a, var(--color-accent))),
+            var(--color-side-a-field-end, var(--color-side-a, var(--color-accent-dark))));
+        }
+        :host([flash-color="B"]) #flash {
+          background: linear-gradient(var(--field-angle, 165deg),
+            var(--color-side-b-field, var(--color-side-b, var(--color-accent))),
+            var(--color-side-b-field-end, var(--color-side-b, var(--color-accent-dark))));
+        }
+        /* Entry is instant — a hard cut to the scorer's colour the moment
+           the flash begins, not a ramp. It used to ease in over 180ms,
+           which meant this half's own colour was still visible under a
+           partially-opaque cross-fill for that whole window — its own
+           version of the "colour hasn't caught up yet" lag, just without
+           the violet. Only the exit (the fade on release) still eases:
+           its duration is set per-press from JS, via --flash-fade, based
+           on how long the referee held the gesture (see capture-page's
+           _endCrossFlash) — that variability is the one case where easing
+           reads as intentional rather than as delay. Unconditional (not
+           gated on reduced-motion) since a non-animated change needs no
+           reduced-motion variant. */
+        :host([flashing]) #flash { opacity: 1; transition: none; }
+        @media (prefers-reduced-motion: no-preference) {
+          #flash { transition: opacity var(--flash-fade, 640ms) ease-out; }
+        }
+        /* The running-flood's own exit (see #surface::before above) is a
+           delayed 150ms + 150ms fade-back-to-this-half's-own-colour — fine
+           on its own, but scoring while the clock is still running halts
+           it in the same instant a flash begins here, and the two
+           overlapping produced a muddy violet/own-colour/cross-fill blend
+           for about 150ms instead of a clean cut. The flood is about to be
+           covered by #flash anyway, so it can drop instantly underneath —
+           invisible on its own, and it removes the overlap entirely. */
+        :host([flashing]) #surface::before { transition: none; }
+        /* Only ever set on the non-scoring half (see capture-page) — both
+           stay legible (so the count and whose half this is are never in
+           doubt) but heavily muted, so there's no mistaking this side for
+           the one that just scored. Instant, like the background cut
+           above: the generic 240ms #name/#score transition (below) used
+           to govern this too, which meant the background had already
+           snapped to the cross-fill colour while the text was still
+           easing into being muted — the two no longer matched. Un-muting
+           on release isn't overridden here, so it still eases over that
+           240ms, which is fine — nothing else changes abruptly at that
+           moment for it to lag behind. */
+        :host([flashing]) #name { opacity: 0.22; transition: none; }
+        :host([flashing]) #score { color: rgba(255,255,255,0.28); transition: none; }
+        /* This half can ALSO already be [pending] — an earlier point this
+           same halt that the clock hasn't restarted since (see
+           capture-page's _markPending). That amber is still true and
+           stays, but it mutes exactly like the plain case above: the
+           point in that pending, held in amber, had nothing to do with
+           THIS flash, so it reads just as "not the half that just
+           scored" as a plain white score would. Same specificity as the
+           [pending] rule above (two attribute selectors each), so it
+           relies on coming later in this sheet to win — keep it below. */
+        :host([flashing][pending]) #name {
+          color: var(--color-score-pending, #FFB300);
+          opacity: 0.22;
+          transition: none;
+        }
+        :host([flashing][pending]) #score {
+          color: rgba(255, 179, 0, 0.32); /* --color-score-pending at low alpha */
+          transition: none;
         }
 
         #name {
@@ -191,12 +320,9 @@ class TouchTarget extends Gestures(AppElement) {
         /* Stays quiet during the flood too — the tint rules below are for
            the fencer halves, not this. */
         :host([compact][running]) #name { color: rgba(255,255,255,0.6); }
-
-        @media (prefers-reduced-motion: no-preference) {
-          :host { transition: filter 0.12s ease; }
-        }
       </style>
       <div id="surface">
+        <div id="flash"></div>
         <span id="name"></span>
         <span id="score">0</span>
       </div>
@@ -222,6 +348,32 @@ class TouchTarget extends Gestures(AppElement) {
         this._emitScore();
       }
     });
+
+    // Separate from the Gestures mixin's own pointer tracking (which this
+    // class also uses, for long-press detection) — this is only watching
+    // for *release*, which the mixin never reports once a long press has
+    // fired (its gesture is spent the moment onLongPress runs). Purely
+    // additive: these listeners don't call stopPropagation or capture, so
+    // they can't interfere with the mixin's own handling of the same
+    // events.
+    this.listen(this, 'pointerdown', e => {
+      if (e.button !== 0) return;
+      this._pressId = e.pointerId;
+      this._pressScored = false;
+    });
+    const reportRelease = e => {
+      if (e.pointerId !== this._pressId) return;
+      this._pressId = null;
+      if (!this._pressScored) return;
+      this._pressScored = false;
+      this.dispatchEvent(new CustomEvent('touch-score-released', {
+        bubbles: true, composed: true,
+        detail: { heldMs: performance.now() - this._scoreTriggerAt },
+      }));
+    };
+    this.listen(this, 'pointerup', reportRelease);
+    this.listen(this, 'pointercancel', reportRelease);
+
     this._render();
   }
 
@@ -237,13 +389,32 @@ class TouchTarget extends Gestures(AppElement) {
       : t('touch-target.label', { fencer: label || this.getAttribute('side'), score }));
   }
 
-  _emitScore() {
+  // `fromPointer` is only true via onLongPress — a real finger is down,
+  // and reportRelease (see subscribe) reports how long it stays down once
+  // it lifts. Enter/Space has no hold to measure, so that path reports its
+  // own release immediately with heldMs: 0, rather than leaving whatever
+  // this triggers elsewhere (see capture-page's cross-fill flash) waiting
+  // for a pointerup that will never come.
+  _emitScore({ fromPointer = false } = {}) {
     // Longer than the clock's pulse so a referee can tell "point
     // registered" from "clock toggled" by feel alone, without looking down.
+    // No separate visual pulse here any more (there used to be a brightness
+    // flash) — it was its own independently-timed animation stacked on top
+    // of the colour changes below, and it was part of what made scoring
+    // feel like several uncoordinated things happening at once rather than
+    // one. The colour change (amber on this half, cross-fill on the other)
+    // is now instant and carries the "registered" confirmation by itself.
     buzz(BUZZ_SCORE);
-    this.setAttribute('data-flash', '');
-    setTimeout(() => this.removeAttribute('data-flash'), 140);
+    if (fromPointer) {
+      this._pressScored = true;
+      this._scoreTriggerAt = performance.now();
+    }
     this.dispatchEvent(new CustomEvent('touch-score', { bubbles: true, composed: true }));
+    if (!fromPointer) {
+      this.dispatchEvent(new CustomEvent('touch-score-released', {
+        bubbles: true, composed: true, detail: { heldMs: 0 },
+      }));
+    }
   }
 
   onTap() {
@@ -251,7 +422,7 @@ class TouchTarget extends Gestures(AppElement) {
   }
 
   onLongPress() {
-    this._emitScore();
+    this._emitScore({ fromPointer: true });
   }
 }
 
