@@ -58,11 +58,25 @@ class CardRack extends AppElement {
            value carries the card type, so a rack holding a card from an
            earlier halt keeps its plain colour once a different card is the
            pending one. Cleared, like touch-target's pending, when the
-           clock restarts. */
+           clock restarts.
+           The amber ring is an outline, not the border — a border placed
+           directly against the card's own fill measured at 1.03:1 contrast
+           against yellow (#E8B923 is barely distinguishable from
+           #FFB300) and 2.37:1 against red, both failing the 3:1 UI-
+           component floor. The thin near-black border-color is a fixed
+           buffer so the ring's immediate neighbour is always high-contrast
+           regardless of which card's fill it's next to, and the amber
+           itself only ever has to clear contrast against the rack's own
+           dark background (it does, comfortably) rather than against
+           whichever fill happens to sit here. outline doesn't consume
+           box space, so the rack's fixed width (see the marks comment
+           below) is unaffected. */
         :host([card-pending="yellow"]) .card.yellow.on,
         :host([card-pending="red"]) .card.red.on,
         :host([card-pending="black"]) .card.black.on {
-          border: 2px solid var(--color-score-pending, #FFB300);
+          border-color: rgba(0, 0, 0, 0.6);
+          outline: 2px solid var(--color-score-pending, #FFB300);
+          outline-offset: 1px;
         }
 
         @media (max-height: 600px) {

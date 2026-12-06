@@ -109,8 +109,9 @@ class TouchTarget extends Gestures(AppElement) {
           pointer-events: none;
         }
         :host([running]) #surface::before { clip-path: inset(0 0 0 0); }
-        /* Content sits above the flood. */
-        #name, #score { position: relative; z-index: 1; }
+        /* Content sits above the flood (and, later, the cross-fill —
+           #flash is also z-index: 0). */
+        #name, #score, #pending-dot { position: relative; z-index: 1; }
 
         @media (prefers-reduced-motion: no-preference) {
           /* In: with the clock band, immediately.
@@ -171,6 +172,37 @@ class TouchTarget extends Gestures(AppElement) {
         :host([pending]:not([running])) #score {
           color: var(--color-score-pending, #FFB300);
         }
+        /* The amber above is still colour-only — a referee who can't
+           distinguish amber from white has no other way to tell a point
+           is pending. This dot adds a shape cue on top: its mere presence
+           already says "something's pending" without relying on hue, and
+           its own colour then answers *why* — amber for an ordinary
+           touch, red for a point a card just awarded (pending-source, set
+           by capture-page's _markPending) — so a referee can tell at a
+           glance whether the last point came with a card attached.
+           visibility, not display: the dot sits in the same vertical flex
+           column as #name/#score (#surface is justify-content: center), so
+           a display toggle changes the column's total height and the
+           centred content shifts — exactly the layout-stability problem
+           --score-size and the period-button slots elsewhere already
+           avoid. Reserving the space with visibility keeps #name/#score
+           pinned regardless of whether the dot is showing. Only ever
+           visible alongside the amber text above, so it shares that
+           rule's :not([running]) guard. */
+        #pending-dot {
+          visibility: hidden;
+          inline-size: var(--space-2);
+          block-size: var(--space-2);
+          border-radius: var(--radius-full);
+          background: var(--color-score-pending, #FFB300);
+        }
+        :host([pending]:not([running])) #pending-dot { visibility: visible; }
+        :host([pending-source="card"]) #pending-dot { background: #E5382F; } /* same red as card-rack's red card fill */
+        /* Compact (DOUBLE) never shows #score either, and never receives
+           [pending] from capture-page — display: none rather than
+           visibility: hidden, since there's no column height to protect
+           here and this should take no space at all, reserved or not. */
+        :host([compact]) #pending-dot { display: none; }
 
         /* Cross-fill: the moment the OTHER half scores, this half briefly
            takes on the scorer's colour too, so the whole field reads as
@@ -264,6 +296,13 @@ class TouchTarget extends Gestures(AppElement) {
 
         #name {
           font-size: var(--font-size-caption);
+          /* Fixed, like #score below — #name toggles font-weight between
+             regular and bold (running, pending), and the variable font's
+             line metrics shift slightly between weights under the
+             browser's default line-height. That shift was the remaining
+             source of #name/#score nudging after the pending dot's own
+             display/visibility fix above. */
+          line-height: 1;
           letter-spacing: 0.12em;
           text-transform: uppercase;
           opacity: 0.78;
@@ -273,6 +312,25 @@ class TouchTarget extends Gestures(AppElement) {
           font-weight: var(--font-weight-bold);
           line-height: 1;
           font-variant-numeric: tabular-nums;
+          /* Tighter than match-timer's #time (-0.02em) rather than equal
+             to it — em-based spacing scales with font-size, and #score
+             (4.5rem) is smaller than #time (5.75rem), so the same em
+             value was a smaller absolute pull here and didn't read as a
+             visible change. */
+          letter-spacing: -0.08em;
+          /* letter-spacing adds trailing space after the LAST character
+             too, not just between characters — so a negative value makes
+             the measured box narrower than the glyphs it contains, and
+             centering that box (via #surface's align-items: center)
+             visibly shifts the digits off true centre. The margin here
+             cancels exactly that one trailing instance, which is why it
+             matches magnitude with letter-spacing above. This is constant
+             regardless of digit count: a 2-digit score has one MORE
+             between-character gap than a 1-digit score (intended — that's
+             the compression this rule exists for), but both have exactly
+             one trailing instance to cancel, so this one rule recentres
+             correctly whether the score reads "5" or "15". */
+          margin-inline-end: 0.08em;
         }
 
         /* Landscape phones. Targeted by viewport height rather than
@@ -325,6 +383,7 @@ class TouchTarget extends Gestures(AppElement) {
         <div id="flash"></div>
         <span id="name"></span>
         <span id="score">0</span>
+        <span id="pending-dot" aria-hidden="true"></span>
       </div>
     `;
   }
