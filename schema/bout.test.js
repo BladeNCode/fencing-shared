@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { applyBoutEvent, boutIdFor } from './bout.js';
 import {
-  BOUT_CREATED, BOUT_COMPLETED, BOUT_DELETED,
+  BOUT_CREATED, BOUT_COMPLETED, BOUT_DELETED, BOUT_RESTORED,
   TOUCH_SCORED, TOUCH_VOIDED, CARD_ISSUED, CARD_REVOKED, CLOCK_UPDATED,
 } from '../vocabulary/events.js';
 
@@ -239,6 +239,27 @@ describe('folding a bout from its events', () => {
       expect(after.bout.deleted).toBe(true);
       expect(after.bout.lastActivityAt).toBe(3000);
     });
+
+    it('does not count restoring a bout as the bout moving either', () => {
+      // created() stamps lastActivityAt once, at its own default occurredAt
+      // (1000) — both targetId-only events below leave it exactly there.
+      const deleted = applyBoutEvent(created(), ev(BOUT_DELETED, { targetId: 'b1' }, 3000));
+
+      const after = applyBoutEvent(deleted, ev(BOUT_RESTORED, { targetId: 'b1' }, 9000));
+
+      expect(after.bout.deleted).toBe(false);
+      expect(after.bout.lastActivityAt).toBe(1000);
+    });
+  });
+
+  describe('bout:restored', () => {
+    it('clears the soft-delete flag set by bout:deleted', () => {
+      const deleted = applyBoutEvent(created(), ev(BOUT_DELETED, { targetId: 'b1' }));
+
+      const restored = applyBoutEvent(deleted, ev(BOUT_RESTORED, { targetId: 'b1' }));
+
+      expect(restored.bout.deleted).toBe(false);
+    });
   });
 
   describe('events this app does not understand', () => {
@@ -264,9 +285,10 @@ describe('folding a bout from its events', () => {
   });
 
   describe('boutIdFor', () => {
-    it('reads boutId normally, and targetId for a soft delete', () => {
+    it('reads boutId normally, and targetId for a soft delete or its undo', () => {
       expect(boutIdFor(ev(TOUCH_SCORED, { boutId: 'b9' }))).toBe('b9');
       expect(boutIdFor(ev(BOUT_DELETED, { targetId: 'b9' }))).toBe('b9');
+      expect(boutIdFor(ev(BOUT_RESTORED, { targetId: 'b9' }))).toBe('b9');
     });
 
     it('returns nothing for an event that names no bout', () => {

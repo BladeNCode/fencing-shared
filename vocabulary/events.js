@@ -35,9 +35,16 @@
 // `bout:deleted` is a soft delete carrying `targetId` rather than `boutId`:
 // the row stays in the log and is marked, because the log is append-only and
 // "this bout was discarded" is itself a fact worth keeping.
+//
+// `bout:restored` is its compensating event, added for an undo-from-toast
+// flow (swipe-to-delete, Undo within a few seconds) rather than invented
+// speculatively — same addressing (`targetId`), same "the discard is itself
+// a fact worth keeping" reasoning: restoring doesn't erase that a delete was
+// ever dispatched, it just adds a later event saying it was reversed.
 export const BOUT_CREATED   = 'bout:created';
 export const BOUT_COMPLETED = 'bout:completed';
 export const BOUT_DELETED   = 'bout:deleted';
+export const BOUT_RESTORED  = 'bout:restored';
 
 // ── Scoring ─────────────────────────────────────────────────────────────────
 // `touch:scored` carries `scoreAfter` from the capturing device rather than
@@ -81,6 +88,7 @@ export const SHARED_EVENT_TYPES = Object.freeze([
   BOUT_CREATED,
   BOUT_COMPLETED,
   BOUT_DELETED,
+  BOUT_RESTORED,
   TOUCH_SCORED,
   TOUCH_VOIDED,
   CARD_ISSUED,

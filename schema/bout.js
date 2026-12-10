@@ -27,7 +27,7 @@
 // for unknown event types.
 
 import {
-  BOUT_CREATED, BOUT_COMPLETED, BOUT_DELETED,
+  BOUT_CREATED, BOUT_COMPLETED, BOUT_DELETED, BOUT_RESTORED,
   TOUCH_SCORED, TOUCH_VOIDED,
   CARD_ISSUED, CARD_REVOKED, TIMEOUT_CALLED,
   PRIORITY_ASSIGNED, CLOCK_UPDATED,
@@ -125,8 +125,9 @@ function sanitizeScore(scoreAfter) {
   return { A: toCount(scoreAfter?.A), B: toCount(scoreAfter?.B) };
 }
 
-// Which bout an event concerns. bout:deleted addresses its target rather than
-// carrying a boutId, since it names a bout it is acting *on*.
+// Which bout an event concerns. bout:deleted and bout:restored address their
+// target rather than carrying a boutId, since each names a bout it is acting
+// *on*.
 export function boutIdFor(event) {
   return event?.payload?.boutId ?? event?.payload?.targetId;
 }
@@ -265,6 +266,10 @@ export function applyBoutEvent(aggregate, event) {
       next = { ...next, bout: { ...next.bout, deleted: true } };
       break;
 
+    case BOUT_RESTORED:
+      next = { ...next, bout: { ...next.bout, deleted: false } };
+      break;
+
     default:
       // Unknown type: inert, not an error. An app must be able to store and
       // re-share events it cannot interpret — see schema/reducer.test.js.
@@ -276,10 +281,11 @@ export function applyBoutEvent(aggregate, event) {
   // and officiating lists. It also stands in for `completedAt` on bouts
   // finished before that field existed.
   //
-  // Keyed on `payload.boutId` specifically, so a soft delete (which carries
-  // `targetId`) does not count as activity — discarding a bout is not the bout
-  // moving. Unknown types that *do* name a bout still stamp it: something
-  // happened to it, even if this app cannot say what.
+  // Keyed on `payload.boutId` specifically, so a soft delete or its undo
+  // (both carry `targetId`) does not count as activity — discarding or
+  // restoring a bout is not the bout moving. Unknown types that *do* name a
+  // bout still stamp it: something happened to it, even if this app cannot
+  // say what.
   if (payload?.boutId && next.bout && next.bout.lastActivityAt !== occurredAt) {
     next = { ...next, bout: { ...next.bout, lastActivityAt: occurredAt } };
   }
