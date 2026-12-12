@@ -1,5 +1,6 @@
 import { AppElement } from 'socle/core/app-element.js';
 import { t } from 'socle/core/strings.js';
+import { paletteDeclarations } from './palette.js';
 
 // Shared across the bladencode fencing apps. One fencer's penalty rack: a
 // button that both
@@ -15,7 +16,7 @@ class CardRack extends AppElement {
   template() {
     return `
       <style>
-        :host { display: block; }
+        :host { ${paletteDeclarations} display: block; }
         button {
           display: flex;
           gap: var(--space-1);
@@ -47,9 +48,9 @@ class CardRack extends AppElement {
           color: transparent;
         }
         .card.on { border-color: transparent; color: #fff; }
-        .card.yellow.on { background: #E8B923; }
-        .card.red.on { background: #E5382F; }
-        .card.black.on { background: #15181B; border-color: rgba(255,255,255,0.5); }
+        .card.yellow.on { background: var(--color-card-yellow); }
+        .card.red.on { background: var(--color-card-red); }
+        .card.black.on { background: var(--color-card-black); border-color: rgba(255,255,255,0.5); }
 
         /* Cards never flash (see touch-target's momentary pulse, which is
            reserved for a direct scoring gesture) — this is the only visual

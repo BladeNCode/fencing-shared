@@ -2,6 +2,7 @@ import { AppElement } from 'socle/core/app-element.js';
 import { t } from 'socle/core/strings.js';
 import { Gestures } from 'socle/modules/gestures/gestures.js';
 import { buzz, BUZZ_SCORE } from './haptics.js';
+import { paletteDeclarations } from './palette.js';
 
 // Shared across the bladencode fencing apps (doc 09 §5: Pret Compet's device
 // model needs the
@@ -46,6 +47,7 @@ class TouchTarget extends Gestures(AppElement) {
     return `
       <style>
         :host {
+          ${paletteDeclarations}
           --field: var(--color-accent);
           --field-end: var(--color-accent-dark);
           /* --field-angle is 165deg on side A, mirrored to 195deg on side
@@ -178,7 +180,7 @@ class TouchTarget extends Gestures(AppElement) {
            already says "something's pending" without relying on hue, and
            its own colour then answers *why* — amber for an ordinary
            touch, red for a point a card just awarded (pending-source, set
-           by capture-page's _markPending) — so a referee can tell at a
+           by bout-capture's _markPending) — so a referee can tell at a
            glance whether the last point came with a card attached.
            visibility, not display: the dot sits in the same vertical flex
            column as #name/#score (#surface is justify-content: center), so
@@ -197,9 +199,9 @@ class TouchTarget extends Gestures(AppElement) {
           background: var(--color-score-pending, #FFB300);
         }
         :host([pending]:not([running])) #pending-dot { visibility: visible; }
-        :host([pending-source="card"]) #pending-dot { background: #E5382F; } /* same red as card-rack's red card fill */
+        :host([pending-source="card"]) #pending-dot { background: var(--color-card-red); }
         /* Compact (DOUBLE) never shows #score either, and never receives
-           [pending] from capture-page — display: none rather than
+           [pending] from bout-capture — display: none rather than
            visibility: hidden, since there's no column height to protect
            here and this should take no space at all, reserved or not. */
         :host([compact]) #pending-dot { display: none; }
@@ -207,7 +209,7 @@ class TouchTarget extends Gestures(AppElement) {
         /* Cross-fill: the moment the OTHER half scores, this half briefly
            takes on the scorer's colour too, so the whole field reads as
            "a touch just landed" rather than only one side changing — see
-           capture-page's _beginCrossFlash. The scorer's own half never
+           bout-capture's _beginCrossFlash. The scorer's own half never
            needs this layer; it is already that colour at rest. Sits below
            #name/#score (z-index 0 vs 1) so both stay legible through it —
            only this half's own name/score recede below, since the one
@@ -244,7 +246,7 @@ class TouchTarget extends Gestures(AppElement) {
            version of the "colour hasn't caught up yet" lag, just without
            the violet. Only the exit (the fade on release) still eases:
            its duration is set per-press from JS, via --flash-fade, based
-           on how long the referee held the gesture (see capture-page's
+           on how long the referee held the gesture (see bout-capture's
            _endCrossFlash) — that variability is the one case where easing
            reads as intentional rather than as delay. Unconditional (not
            gated on reduced-motion) since a non-animated change needs no
@@ -262,7 +264,7 @@ class TouchTarget extends Gestures(AppElement) {
            covered by #flash anyway, so it can drop instantly underneath —
            invisible on its own, and it removes the overlap entirely. */
         :host([flashing]) #surface::before { transition: none; }
-        /* Only ever set on the non-scoring half (see capture-page) — both
+        /* Only ever set on the non-scoring half (see bout-capture) — both
            stay legible (so the count and whose half this is are never in
            doubt) but heavily muted, so there's no mistaking this side for
            the one that just scored. Instant, like the background cut
@@ -277,7 +279,7 @@ class TouchTarget extends Gestures(AppElement) {
         :host([flashing]) #score { color: rgba(255,255,255,0.28); transition: none; }
         /* This half can ALSO already be [pending] — an earlier point this
            same halt that the clock hasn't restarted since (see
-           capture-page's _markPending). That amber is still true and
+           bout-capture's _markPending). That amber is still true and
            stays, but it mutes exactly like the plain case above: the
            point in that pending, held in amber, had nothing to do with
            THIS flash, so it reads just as "not the half that just
@@ -452,7 +454,7 @@ class TouchTarget extends Gestures(AppElement) {
   // and reportRelease (see subscribe) reports how long it stays down once
   // it lifts. Enter/Space has no hold to measure, so that path reports its
   // own release immediately with heldMs: 0, rather than leaving whatever
-  // this triggers elsewhere (see capture-page's cross-fill flash) waiting
+  // this triggers elsewhere (see bout-capture's cross-fill flash) waiting
   // for a pointerup that will never come.
   _emitScore({ fromPointer = false } = {}) {
     // Longer than the clock's pulse so a referee can tell "point

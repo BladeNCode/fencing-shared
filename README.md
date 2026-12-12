@@ -14,8 +14,8 @@ which is the real boundary and the one that breaks things when crossed.
 | Folder | Imports | Why |
 |---|---|---|
 | `vocabulary/` | **nothing at all** | The event contract. Must load anywhere — a reducer, a build script, a validator, a Node process folding logs with no DOM. |
-| `schema/` | `vocabulary/` only, **never Socle** | Pure folds. Keeps `applyBoutEvent` usable by consumers that are not components. |
-| `capture/` | `socle/...` | Components. The only folder allowed to need `AppElement`. |
+| `schema/` | `vocabulary/` only, **never Socle** | Pure folds and commands. Keeps the domain usable by consumers that are not components. |
+| `capture/` | `socle/...`, `schema/`, `vocabulary/` | Components. The only folder allowed to need `AppElement`. |
 
 So two folders look alike and are not: **`vocabulary/` is the protocol,
 `schema/` is the behaviour.** Only the protocol carries the additive-only rule.
@@ -28,19 +28,46 @@ Nothing here is IDB schema — that lives in Socle's `core/idb/`.
   replayed in full on every boot, so a rename does not rename past events, it
   orphans them, and repurposing one reinterprets history with no error
   anywhere. Add a type and keep the old handler.
+- **`vocabulary/reasons.js`** — stable codes for the `reason` on compensating
+  events (`correction`, `card-withdrawn`, `discarded`, `undo`). Same
+  additive-only rule. Older events carry English prose here; treat an
+  unknown reason as opaque text.
 - **`schema/bout.js`** — `applyBoutEvent(aggregate, event)`, the pure fold of
   one bout's `{ bout, touches, officiating, clock }` from its events. Store-
   free, DOM-free, no opinion about where the result lives. Returns the
   *identical* object when an event changes nothing.
+- **`schema/commands.js`** — what a referee's act writes: `scoreTouch`,
+  `scoreDouble`, `issueCard`, `withdrawCard`, `voidTouches`, `completeBout`,
+  `updateClock`. Pure — aggregate in, ordered `{ type, payload, at? }` out,
+  nothing dispatched. This is where "a red card awards a real touch",
+  "a double is two touches sharing a `pairId`" and "withdrawing a red voids
+  its point" live, so every capture UI applies them identically. Dispatch the
+  results in order, awaiting each, never interleaved with another batch.
+- **`schema/ids.js`** — `newId()`, for the caller-supplied ids every
+  referenceable entity carries. Works without a secure context.
 - **`schema/reducer.js`** — ⚠ **Point Capture's state shape, not shared API.**
   A flat `boutId`-keyed placement. A second app should import `applyBoutEvent`
   and write its own, because this shape does not serve pools, DE brackets or
   training sessions. If a second consumer needs it, this file moves into Point
   Capture — it does not grow a path parameter.
-- **`capture/`** — `touch-target`, `match-timer`, `card-rack`, `card-picker`,
-  plus `sound` and `haptics`. The cue vocabulary is expected to diverge per
-  app; when it does, the constants move into the app and the mechanism stays.
-- **`strings/en.js`** — English defaults, zero imports. Each app registers them.
+- **`capture/bout-capture.js`** — the whole capture screen, store-free.
+  Properties in (`bout`, `touches`, `officiating`, `clock`, `soundPrefs`,
+  `warnMarks`); events out (`bout-events`, `sound-prefs-change`,
+  `capture-exit`). The host app reads its own state, hands one bout's slices
+  in, and dispatches what comes out — so an app whose bouts live under pools,
+  or whose log goes to a hub, hosts the same screen.
+- **`capture/`** parts — `touch-target`, `match-timer`, `card-rack`,
+  `card-picker`, `bout-log` (+ the pure `bout-log-entries`),
+  `clock-sound-settings`, plus `sound`, `haptics` and `format`. The cue
+  vocabulary is expected to diverge per app; when it does, the constants move
+  into the app and the mechanism stays.
+- **`capture/palette.js`** — the capture screen's fixed colours (fencer
+  fields, clock band, running flood, pending amber, card fills). Applied by
+  each component to its own `:host`, so the screen is identical in every app
+  and in either theme. Deliberately not themeable.
+- **`strings/en.js`** — English defaults for everything above, zero imports.
+  Each app registers them. Every user-visible string goes through `t()`, and
+  each sentence is one key — never fragments glued together.
 - **`visualization/`**, **`sharing/`** — not yet built.
 
 ## Using it from an app

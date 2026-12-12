@@ -1,5 +1,6 @@
 import { AppElement } from 'socle/core/app-element.js';
 import { t } from 'socle/core/strings.js';
+import { CARD_FILL, CARD_INK } from './palette.js';
 
 // Shared across the bladencode fencing apps. Full-screen card picker: one
 // page per card,
@@ -22,8 +23,6 @@ const CARD_TYPES = ['yellow', 'red', 'black'];
 // Yellow is a warning that exists once, and black is exclusion — both are
 // held or not held. Reds accumulate, so they have no ceiling here.
 const CARD_MAX = { yellow: 1, black: 1 };
-const CARD_INK = { yellow: '#1A1A1A', red: '#FFFFFF', black: '#FFFFFF' };
-const CARD_BG = { yellow: '#E8B923', red: '#E5382F', black: '#15181B' };
 // Resolved through t() at render time, not at module load: a locale change
 // must reach text already on screen, and these are read on every render.
 const cardName   = type => t(`card.${type}.name`);
@@ -236,7 +235,7 @@ class CardPicker extends AppElement {
     this._side = side;
     this._label = label || side;
     this._counts = counts ?? {};
-    this._options = (options ?? CARD_TYPES).filter(type => Object.hasOwn(CARD_BG, type));
+    this._options = (options ?? CARD_TYPES).filter(type => Object.hasOwn(CARD_FILL, type));
     if (!this._options.length) return;
     this._index = 0;
 
@@ -277,7 +276,7 @@ class CardPicker extends AppElement {
     // by card type or text assigned via textContent further down — the
     // fencer's label is set with textContent, never into this string.
     sr.querySelector('#pages').innerHTML = this._options.map(type => `
-      <section class="page" data-type="${type}" style="background:${CARD_BG[type]};color:${CARD_INK[type]}">
+      <section class="page" data-type="${type}" style="background:${CARD_FILL[type]};color:${CARD_INK[type]}">
         <span class="for"></span>
         <div class="middle">
           <span class="name"></span>
@@ -332,7 +331,7 @@ class CardPicker extends AppElement {
 
     // The host, not just the page, takes the card's colour — the footer and
     // dots sit on it too, so the whole phone reads as the card.
-    this.style.setProperty('--card-bg', CARD_BG[type]);
+    this.style.setProperty('--card-bg', CARD_FILL[type]);
     this.style.setProperty('--card-ink', CARD_INK[type]);
 
     const apply = sr.querySelector('#apply');

@@ -257,6 +257,27 @@ describe('match-timer', () => {
       expect(states).toEqual([true]);
     });
 
+    it('restore() over a running clock announces the halt like any other', () => {
+      // It used to stop the clock silently, which left a host's other
+      // surfaces flooded while the band and the clock had stopped.
+      const states = [];
+      el.addEventListener('timer-state', e => states.push(e.detail.running));
+
+      el.start();
+      el.restore({ period: 1, remainingSeconds: 60 });
+
+      expect(el.running).toBe(false);
+      expect(el.hasAttribute('data-running')).toBe(false);
+      expect(states).toEqual([true, false]);
+    });
+
+    it('restore() over a halted clock announces nothing', () => {
+      const states = [];
+      el.addEventListener('timer-state', e => states.push(e.detail.running));
+      el.restore({ period: 1, remainingSeconds: 60 });
+      expect(states).toEqual([]);
+    });
+
     it('announces the drain when the clock expires on its own', () => {
       el.remove();
       el.setAttribute('period-length', '2');

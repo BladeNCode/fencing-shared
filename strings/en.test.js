@@ -53,6 +53,12 @@ describe('every key the components ask for is defined', () => {
     }
   });
 
+  it('defines every weapon name, which bout-capture builds from the stored value', () => {
+    for (const weapon of ['foil', 'epee', 'sabre']) {
+      expect(en, `weapon.${weapon}`).toHaveProperty(`weapon.${weapon}`);
+    }
+  });
+
   it('has no dynamic t() call this test does not account for', () => {
     // If a new template-literal key appears, this fails and forces a decision:
     // enumerate it above, or make the key static. It must not pass by default.
@@ -60,7 +66,7 @@ describe('every key the components ask for is defined', () => {
     // meant to interpolate — so the usual rule against them is inverted here.
     // It is correct everywhere else in this repo.
     // eslint-disable-next-line no-template-curly-in-string
-    const known = ['card.${type}.name', 'card.${type}.inline', 'card.${type}.note'];
+    const known = ['card.${type}.name', 'card.${type}.inline', 'card.${type}.note', 'weapon.${bout.weapon}'];
     const found = sources.flatMap(({ src }) => templateKeys(src));
     expect([...new Set(found)].sort()).toEqual(known.sort());
   });

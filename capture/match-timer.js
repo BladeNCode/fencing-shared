@@ -3,6 +3,7 @@ import { t } from 'socle/core/strings.js';
 import { Gestures } from 'socle/modules/gestures/gestures.js';
 import { playClockStart, playClockStop, playWarning, playPeriodEnd } from './sound.js';
 import { buzz, BUZZ_CLOCK, BUZZ_PERIOD_END } from './haptics.js';
+import { paletteDeclarations } from './palette.js';
 
 const DEFAULT_PERIOD_SECONDS = 180; // 3:00, standard FIE period length
 const DEFAULT_PERIOD_COUNT = 3;
@@ -49,6 +50,7 @@ class MatchTimer extends Gestures(AppElement) {
            sizing took measurement to settle, with no computed-layout test
            coverage to catch a mistake. Not worth it for one DOM node. */
         :host {
+          ${paletteDeclarations}
           background: linear-gradient(180deg, var(--color-clock-field, #2B3238), var(--color-clock-field-end, #181C1F));
           /* No top border: the deck's handle already separates this from
              the fencers, and a line directly under it read as clutter. */
@@ -88,7 +90,7 @@ class MatchTimer extends Gestures(AppElement) {
         @media (prefers-reduced-motion: no-preference) {
           /* In: immediately, as the source of the colour.
              Out: held back one step so the log clears first — see the
-             sequencing note in capture-page. */
+             sequencing note in bout-capture. */
           #surface::before { transition: opacity 150ms linear 150ms; }
           :host([data-running]) #surface::before { transition-delay: 0ms; }
         }
@@ -106,7 +108,7 @@ class MatchTimer extends Gestures(AppElement) {
              dominate a short screen: on a landscape phone a fixed 195px
              would eat half the height. */
           /* The page can compress the band (see the expandable deck in
-             capture-page) by overriding --band-min and --clock-size. */
+             bout-capture) by overriding --band-min and --clock-size. */
           min-block-size: min(var(--band-min, 195px), 38dvh);
           padding-block-start: var(--band-pad-top, var(--space-4));
           padding-block-end: calc(var(--space-4) + var(--safe-area-bottom, 0px));
@@ -342,23 +344,27 @@ class MatchTimer extends Gestures(AppElement) {
     this._render();
   }
 
-  // Seed from persisted state. Always comes back halted: the page was gone,
-  // so the referee resumes deliberately rather than finding a clock already
-  // draining.
+  // Seed from persisted state. Always lands halted; whether to resume is the
+  // host's call (bout-capture resumes after a short gap — see its
+  // _restoreClock), made by calling start() afterwards.
   restore({ period, remainingSeconds }) {
     if (Number.isFinite(period)) this._currentPeriod = Math.min(this._periodCount, Math.max(1, period));
     if (Number.isFinite(remainingSeconds)) {
       this._remaining = Math.max(0, Math.min(this._periodLengthSeconds, remainingSeconds));
       this._seededFrom = null; // hand-set; a late format attribute must not reset it
     }
-    this._running = false;
-    this.removeAttribute('data-running');
+    // Through _setRunning, never by assigning _running: halting a running
+    // clock here must announce itself (timer-state) like any other halt, or
+    // the host keeps its running colour on every other surface while the
+    // band and the clock have stopped. A no-op when already halted.
+    this._setRunning(false);
     this._render();
   }
 
   get canAdvancePeriod() { return this._currentPeriod < this._periodCount; }
   get canGoBackPeriod() { return this._currentPeriod > 1; }
   get periodCount() { return this._periodCount; }
+  get periodLengthSeconds() { return this._periodLengthSeconds; }
   get remainingSeconds() { return this._remaining; }
   get currentPeriod() { return this._currentPeriod; }
   get running() { return this._running; }
@@ -379,7 +385,7 @@ class MatchTimer extends Gestures(AppElement) {
     // "Period 1 of 1" is noise — a one-period bout has no period to track,
     // so the line carries only the weapon.
     const period = this._periodCount > 1
-      ? `Period ${this._currentPeriod} of ${this._periodCount}`
+      ? t('match-timer.period', { period: this._currentPeriod, periods: this._periodCount })
       : '';
     this.shadowRoot.querySelector('#meta').textContent =
       [prefix, period].filter(Boolean).join(' · ');

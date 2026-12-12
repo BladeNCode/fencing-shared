@@ -34,6 +34,84 @@
 // strings/en.test.js asserts every key the components actually ask for.
 
 export const en = {
+  // ── Enum display values ──────────────────────────────────────────────────
+  // Stored values are data and never reach the screen raw.
+  'weapon.foil':   'Foil',
+  'weapon.epee':   'Épée',
+  'weapon.sabre':  'Sabre',
+
+  // The sides, when a fencer has not been named. Colours, not translations of
+  // colours — these match the piste ends and the screen's green/red fields,
+  // so a translator should keep whatever word names those colours locally.
+  'side.A': 'Green',
+  'side.B': 'Red',
+
+  // ── Capture screen: chrome ───────────────────────────────────────────────
+  'capture.back':         'Back to bout list',
+  'capture.actions':      'Bout actions',
+  'capture.log.show':     'Show bout log',
+  'capture.log.hide':     'Hide bout log',
+  'capture.log.empty':    'Nothing logged yet.',
+  'capture.log.hint':     'Swipe a row to void a touch or withdraw a card.',
+  // The action behind a swiped row (an icon; these are its labels).
+  'capture.log.void':     'Void touch',
+  'capture.log.withdraw': 'Withdraw card',
+  'capture.undo':         'Undo',
+  'capture.end-bout':     'End bout',
+  'capture.next-period':  'Next period',
+  'capture.prev-period':  'Back to previous period',
+  // The DOUBLE pill collapses to '+' when the log is open, so the long form
+  // needs to stay short enough for a compact pill in any language.
+  'capture.double':       'DOUBLE',
+  'capture.double.short': '+',
+  'capture.hold-to-score': 'Hold to score',
+
+  // ── Capture screen: log rows ─────────────────────────────────────────────
+  // {score} is pre-formatted as "3–2" — an en dash between two numerals, which
+  // is punctuation rather than language, so it is not a translatable fragment.
+  'capture.row.touch':      '{fencer} — {score}',
+  'capture.row.double':     'Double — {score}',
+  // A voided row carries no score — see bout-log-entries.js for why. Kept as
+  // keys so a translator can mark them if their language wants something
+  // more than the bare name ("Green (annulled)").
+  'capture.row.touch.voided':  '{fencer}',
+  'capture.row.double.voided': 'Double',
+  // One key per whole row, fencer included — see rule 2 above.
+  'capture.row.card':       '{fencer} — {mark}{card} card',
+  'capture.row.card-withdrawn': '{fencer} — {mark}{card} card withdrawn',
+  'capture.row.timeout':    '{fencer} — timeout',
+  'capture.row.period':     'Period {period}',
+  // Log timestamp in a multi-period bout: {time} is mm:ss off the clock.
+  'capture.row.at-period':  'P{period} {time}',
+
+  // ── Capture screen: settings ─────────────────────────────────────────────
+  'capture.sound.title':  'Clock sound',
+  'capture.sound.toggle': 'Beep when the clock starts and stops',
+  'capture.sound.volume': 'Volume',
+  'capture.sound.warn':   'Warn when time is nearly up',
+  'capture.sound.close':  'Close',
+  // Labels on the warning-mark toggles (time remaining on the clock).
+  'capture.sound.mark.seconds': '{seconds}s',
+  'capture.sound.mark.minutes': '{minutes} min',
+
+  // ── Capture screen: confirmations ────────────────────────────────────────
+  'capture.complete.title':    'End bout',
+  'capture.complete.prompt':   'End this bout?',
+  'capture.complete.at':       'End this bout at {a} {scoreA} – {scoreB} {b}?',
+  'capture.complete.note':     'Going back with ‹ instead leaves it in progress, so you can pick it up later.',
+  'capture.complete.cancel':   'Keep going',
+  'capture.complete.confirm':  'End bout',
+
+  // ── Capture screen: announcements ────────────────────────────────────────
+  'capture.toast.priority':     'Time — scores level. Assign priority.',
+  'capture.toast.final-over':   'Time — final period over',
+  'capture.toast.period-end':   'End of period',
+  'capture.toast.complete':     'Bout complete',
+  'capture.toast.card':         '{card} card — {fencer}',
+  'capture.toast.card-revoked': '{card} card withdrawn — {fencer}',
+  'capture.toast.touch-voided': 'Touch voided — {fencer}',
+  'capture.toast.double-voided': 'Double touch voided',
+
   // ── Cards ────────────────────────────────────────────────────────────────
   // `.name` is the standalone form (shown large on the picker page); `.inline`
   // is the mid-sentence form. See rule 1 above.
@@ -68,6 +146,11 @@ export const en = {
   'card-rack.red.one':      'red card',
   'card-rack.red.other':    '{count} red cards',
   'card-rack.black':        'black card',
+
+  // ── Match timer ──────────────────────────────────────────────────────────
+  // The visible period line under the clock. Omitted entirely for a
+  // one-period bout, so it never has to say "Period 1 of 1".
+  'match-timer.period': 'Period {period} of {periods}',
 
   // ── Match timer (screen-reader label) ────────────────────────────────────
   // One key per whole sentence rather than a stem plus two endings, per
