@@ -47,9 +47,10 @@ export const BOUT_DELETED   = 'bout:deleted';
 export const BOUT_RESTORED  = 'bout:restored';
 
 // ── Scoring ─────────────────────────────────────────────────────────────────
-// `touch:scored` carries `scoreAfter` from the capturing device rather than
-// having it derived, so a corrected score survives a replay. It is therefore
-// untrusted input and sanitised at the reducer boundary.
+// `touch:scored` carries `scoreAfter`: the score the capturing device showed
+// after this touch. It is kept as evidence and never trusted — the fold
+// derives every score by counting surviving valid touches (see
+// schema/bout.js, SCORES ARE ALWAYS DERIVED).
 //
 // Touches sharing a `pairId` landed simultaneously (an épée double) and are
 // scored atomically — both carry the score after both counted, so neither
@@ -57,8 +58,14 @@ export const BOUT_RESTORED  = 'bout:restored';
 //
 // `touch:voided` is a compensating event, never a deletion, so "a touch was
 // awarded then withdrawn" stays readable.
+//
+// `touch:reinstated` compensates a void (`targetEventId`, like the void it
+// reverses). Added for undo-from-toast, on the precedent of bout:restored:
+// undoing a void does not erase that the void happened, it records a later
+// fact saying it was reversed.
 export const TOUCH_SCORED = 'touch:scored';
 export const TOUCH_VOIDED = 'touch:voided';
+export const TOUCH_REINSTATED = 'touch:reinstated';
 
 // ── Officiating ─────────────────────────────────────────────────────────────
 // Cards carry a caller-supplied `cardId`. The store's event id does not exist
@@ -67,8 +74,14 @@ export const TOUCH_VOIDED = 'touch:voided';
 // matching on shape (side + card type) is ambiguous the moment a fencer holds
 // two of the same thing, which is exactly how withdrawing one red card came to
 // strike the wrong rows.
+//
+// `card:reinstated` compensates a withdrawal (`targetCardId`), for the same
+// undo-from-toast reason as touch:reinstated. A red card's point is
+// reinstated separately, by its own touch:reinstated — the same split as
+// withdrawing it.
 export const CARD_ISSUED   = 'card:issued';
 export const CARD_REVOKED  = 'card:revoked';
+export const CARD_REINSTATED = 'card:reinstated';
 export const TIMEOUT_CALLED = 'timeout:called';
 
 // Overtime / sudden-death tie-break assignment only — not a per-touch
@@ -91,8 +104,10 @@ export const SHARED_EVENT_TYPES = Object.freeze([
   BOUT_RESTORED,
   TOUCH_SCORED,
   TOUCH_VOIDED,
+  TOUCH_REINSTATED,
   CARD_ISSUED,
   CARD_REVOKED,
+  CARD_REINSTATED,
   TIMEOUT_CALLED,
   PRIORITY_ASSIGNED,
   CLOCK_UPDATED,
