@@ -172,12 +172,39 @@ describe('folding a bout from its events', () => {
     });
   });
 
-  it('clamps a score from an untrusted payload instead of storing it', () => {
-    // Imported files are hand-editable. Without the guard these reach score
-    // displays, logs and re-export as-is.
-    const agg = score(created(), 'A', { A: -5, B: 'nonsense' });
+  describe('scores are always derived, never taken from the payload', () => {
+    it('ignores a hostile claim', () => {
+      const agg = score(created(), 'A', { A: -5, B: 'nonsense' });
+      expect(agg.bout.scoreAfter).toEqual({ A: 1, B: 0 });
+    });
 
-    expect(agg.bout.scoreAfter).toEqual({ A: 0, B: 0 });
+    it('ignores a plausible but wrong claim, and later touches build on the count', () => {
+      // The bug this replaced: one touch claiming 9–4 put 9–4 on the board,
+      // the next built on it, and the first void anywhere silently turned it
+      // into the count. The score depended on whether the bout had ever been
+      // corrected.
+      let agg = score(created(), 'A', { A: 1, B: 0 });
+      agg = score(agg, 'B', { A: 9, B: 4 });
+      expect(agg.bout.scoreAfter).toEqual({ A: 1, B: 1 });
+      agg = score(agg, 'A', { A: 10, B: 4 });
+      expect(agg.bout.scoreAfter).toEqual({ A: 2, B: 1 });
+      expect(agg.touches.map(t => t.scoreAfter)).toEqual([{ A: 1, B: 0 }, { A: 1, B: 1 }, { A: 2, B: 1 }]);
+    });
+
+    it('a touch for no real side scores for nobody', () => {
+      // A malformed scoredBy used to count for B by default.
+      const agg = score(created(), 'C', { A: 0, B: 1 });
+      expect(agg.bout.scoreAfter).toEqual({ A: 0, B: 0 });
+      expect(agg.touches).toHaveLength(1);
+    });
+
+    it('an off-target touch (valid: false) is recorded but does not score', () => {
+      const agg = applyBoutEvent(created(), ev(TOUCH_SCORED, {
+        boutId: 'b1', scoredBy: 'A', valid: false, scoreAfter: { A: 1, B: 0 },
+      }));
+      expect(agg.bout.scoreAfter).toEqual({ A: 0, B: 0 });
+      expect(agg.touches).toHaveLength(1);
+    });
   });
 
   describe('cards', () => {

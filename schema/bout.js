@@ -28,8 +28,8 @@
 
 import {
   BOUT_CREATED, BOUT_COMPLETED, BOUT_DELETED, BOUT_RESTORED,
-  TOUCH_SCORED, TOUCH_VOIDED,
-  CARD_ISSUED, CARD_REVOKED, TIMEOUT_CALLED,
+  TOUCH_SCORED, TOUCH_VOIDED, TOUCH_REINSTATED,
+  CARD_ISSUED, CARD_REVOKED, CARD_REINSTATED, TIMEOUT_CALLED,
   PRIORITY_ASSIGNED, CLOCK_UPDATED,
 } from '../vocabulary/events.js';
 
@@ -63,9 +63,11 @@ function recomputeScores(touches) {
     }
     for (const k of group) {
       const t = touches[k];
+      // Only a real side scores. A malformed scoredBy (an imported or
+      // hand-edited file) counts for nobody, rather than silently for B.
       if (!t.voided && t.valid) {
         if (t.scoredBy === 'A') a += 1;
-        else b += 1;
+        else if (t.scoredBy === 'B') b += 1;
       }
     }
     for (const k of group) scores[k] = { A: a, B: b };
@@ -110,26 +112,42 @@ function emptyCardCounts() {
   return { A: { yellow: 0, red: 0, black: 0 }, B: { yellow: 0, red: 0, black: 0 } };
 }
 
-// `touch:scored` is the one event whose score is taken on trust from the
-// payload rather than derived (the capturing device computes it, so a
-// corrected score survives a replay). Events also arrive from *imported bout
-// files* — untrusted input, exactly like participant labels. So the trust
-// boundary is here: scores become non-negative integers before they reach
-// state, and every consumer downstream (score displays, touch logs, analytics,
-// re-export) gets a number rather than whatever a hand-edited file claimed.
-function sanitizeScore(scoreAfter) {
-  const toCount = value => {
-    const n = Math.trunc(Number(value));
-    return Number.isFinite(n) && n >= 0 ? n : 0;
-  };
-  return { A: toCount(scoreAfter?.A), B: toCount(scoreAfter?.B) };
-}
+// SCORES ARE ALWAYS DERIVED: counted from the surviving valid touches, on
+// every touch, void and reinstatement alike.
+//
+// They used to be taken on trust for a new touch — the payload's `scoreAfter`
+// became the bout's score — and recounted only on a void. Two rules that
+// disagreed: a touch claiming 9–4 after one real touch put 9–4 on the board,
+// and the first void anywhere silently turned it into the count. Which number
+// a bout showed depended on whether it had ever been corrected. Deriving
+// always makes every bout self-consistent whatever arrives (an imported or
+// hand-edited file, a device working from a stale score).
+//
+// `scoreAfter` stays on the touch:scored PAYLOAD as evidence of what the
+// capturing device showed — the stored event is untouched — but folded state
+// never reads it. A bout that genuinely starts mid-way (a referee taking over
+// from a failed device without its log, an observer joining late) needs an
+// explicit baseline event, still to be added; the claim on one touch is not
+// that baseline.
 
 // Which bout an event concerns. bout:deleted and bout:restored address their
 // target rather than carrying a boutId, since each names a bout it is acting
 // *on*.
 export function boutIdFor(event) {
   return event?.payload?.boutId ?? event?.payload?.targetId;
+}
+
+// Whether a card currently stands withdrawn: its revocations and
+// reinstatements, in log order, and the last one decides. A card can be
+// withdrawn, reinstated (undo) and withdrawn again.
+export function isCardWithdrawn(officiating, cardId) {
+  let withdrawn = false;
+  for (const e of officiating ?? []) {
+    if (e.targetCardId !== cardId) continue;
+    if (e.kind === 'card-revoked') withdrawn = true;
+    else if (e.kind === 'card-reinstated') withdrawn = false;
+  }
+  return withdrawn;
 }
 
 function cardCountDelta(aggregate, payload, delta) {
@@ -181,19 +199,17 @@ export function applyBoutEvent(aggregate, event) {
       break;
 
     case TOUCH_SCORED: {
-      const scoreAfter = sanitizeScore(payload.scoreAfter);
-      next = {
-        ...next,
-        bout: { ...next.bout, scoreAfter },
-        touches: [...(next.touches ?? []), {
-          eventId: event.id,
-          id: entityId(payload, event),
-          occurredAt,
-          ...payload,
-          scoreAfter,
-          voided: false,
-        }],
-      };
+      const appended = [...(next.touches ?? []), {
+        eventId: event.id,
+        id: entityId(payload, event),
+        occurredAt,
+        ...payload,
+        voided: false,
+      }];
+      // The payload's own scoreAfter is replaced by the count — see SCORES
+      // ARE ALWAYS DERIVED above.
+      const { touches, final } = recomputeScores(appended);
+      next = { ...next, bout: { ...next.bout, scoreAfter: final }, touches };
       break;
     }
 
@@ -207,6 +223,23 @@ export function applyBoutEvent(aggregate, event) {
           : t
       );
       const { touches, final } = recomputeScores(marked);
+      next = { ...next, bout: { ...next.bout, scoreAfter: final }, touches };
+      break;
+    }
+
+    // The void reversed: the touch counts again, and every score after it is
+    // recomputed, exactly as a void recomputes them the other way. A touch
+    // that is not voided is left alone, so a repeated undo changes nothing.
+    case TOUCH_REINSTATED: {
+      const target = payload.targetId ?? payload.targetEventId;
+      const isTarget = t => t.id === target || t.eventId === target;
+      if (!(next.touches ?? []).some(t => isTarget(t) && t.voided)) break;
+      const restored = next.touches.map(t => {
+        if (!(isTarget(t) && t.voided)) return t;
+        const { voidReason: _dropped, ...rest } = t;
+        return { ...rest, voided: false };
+      });
+      const { touches, final } = recomputeScores(restored);
       next = { ...next, bout: { ...next.bout, scoreAfter: final }, touches };
       break;
     }
@@ -226,14 +259,25 @@ export function applyBoutEvent(aggregate, event) {
     case CARD_REVOKED: {
       // Withdrawing the same card twice must not decrement twice — replays and
       // double taps both produce this.
-      const alreadyRevoked = payload.targetCardId
-        && (next.officiating ?? []).some(e => e.kind === 'card-revoked' && e.targetCardId === payload.targetCardId);
+      const alreadyRevoked = payload.targetCardId && isCardWithdrawn(next.officiating, payload.targetCardId);
       if (alreadyRevoked) break;
 
       next = {
         ...next,
         bout: { ...next.bout, cardCounts: cardCountDelta(next, payload, -1) },
         officiating: appendOfficiating(next, 'card-revoked', payload, event),
+      };
+      break;
+    }
+
+    // A withdrawal reversed. Only a card that currently stands withdrawn is
+    // reinstated, so a repeated undo cannot double-count it.
+    case CARD_REINSTATED: {
+      if (!isCardWithdrawn(next.officiating, payload.targetCardId)) break;
+      next = {
+        ...next,
+        bout: { ...next.bout, cardCounts: cardCountDelta(next, payload, +1) },
+        officiating: appendOfficiating(next, 'card-reinstated', payload, event),
       };
       break;
     }
