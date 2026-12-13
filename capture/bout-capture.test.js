@@ -144,6 +144,36 @@ describe('bout-capture', () => {
     expect(tapB.getAttribute('pending-source')).toBe('touch');
   });
 
+  it('voiding a double puts out the marks on both sides', async () => {
+    await hold(sr().querySelector('#double-btn'));
+    const [a, b] = emitted.filter(e => e.type === 'touch:scored').map((e, i) =>
+      ({ eventId: `e${i}`, id: e.payload.touchId, ...e.payload, voided: false }));
+    el.touches = [a, b];
+    expect(sr().querySelector('#tap-a').hasAttribute('pending')).toBe(true);
+    expect(sr().querySelector('#tap-b').hasAttribute('pending')).toBe(true);
+
+    el.touches = [{ ...a, voided: true }, { ...b, voided: true }];
+    expect(sr().querySelector('#tap-a').hasAttribute('pending')).toBe(false);
+    expect(sr().querySelector('#tap-b').hasAttribute('pending')).toBe(false);
+  });
+
+  it('restarting the clock puts every mark out, and a later void cannot relight one', async () => {
+    const tapA = sr().querySelector('#tap-a');
+    await hold(tapA);
+    sr().querySelector('#card-picker').dispatchEvent(new CustomEvent('card-apply', { detail: { side: 'B', cardType: 'yellow' } }));
+    expect(tapA.hasAttribute('pending')).toBe(true);
+    expect(sr().querySelector('#rack-b').getAttribute('card-pending')).toBe('yellow');
+
+    sr().querySelector('#match-timer').start();
+    expect(tapA.hasAttribute('pending')).toBe(false);
+    expect(sr().querySelector('#rack-b').hasAttribute('card-pending')).toBe(false);
+
+    // A reinstatement after the restart belongs to no halt.
+    const { payload } = emitted.find(e => e.type === 'touch:scored');
+    el.touches = [{ eventId: 'e1', id: payload.touchId, ...payload, voided: false }];
+    expect(tapA.hasAttribute('pending')).toBe(false);
+  });
+
   it('withdrawing a red puts out its rack mark and its point\'s mark', async () => {
     sr().querySelector('#card-picker').dispatchEvent(new CustomEvent('card-apply', { detail: { side: 'A', cardType: 'red' } }));
     const card = emitted.find(e => e.type === 'card:issued').payload;

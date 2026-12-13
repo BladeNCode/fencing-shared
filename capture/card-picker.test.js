@@ -61,7 +61,8 @@ describe('card-picker', () => {
     pageTo(1);
     expect(el.currentCard).toBe('black');
     expect(apply().disabled).toBe(true);
-    el._apply(); // even if the disabled button is bypassed
+    apply().disabled = false; // even if the disabled state is bypassed
+    apply().click();
     expect(applied).toEqual([]);
   });
 
