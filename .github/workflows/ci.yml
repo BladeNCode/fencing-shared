@@ -1,9 +1,9 @@
 name: CI
 
-# This repo gates the layers that depend on nothing: vocabulary/, schema/,
-# strings/ and boundaries.test.js. `capture/` is deliberately excluded here —
-# those components need AppElement and a DOM, so they run in each consuming
-# app via its app/shared/**/*.test.js glob, against that app's Socle version.
+# `gate` covers the layers that depend on nothing: vocabulary/, schema/,
+# strings/ and boundaries.test.js. `capture/` needs AppElement and a DOM, so
+# it runs inside a consuming app, against that app's Socle version — in each
+# app's own CI, and here in the `capture` job, which borrows point-capture.
 #
 # No Socle dependency, not even a dev one: a file: path to an app's _lib/
 # would pin shared code to one app's library copy and destroy the drift signal
@@ -28,6 +28,50 @@ jobs:
         run: npm run lint
       - name: Layer 1-2 tests
         run: npx vitest run
+
+  # capture/ is most of this repo, and `gate` above cannot run it. This job
+  # borrows a real consumer to do so: it checks out point-capture (public, so
+  # no token), drops THIS commit into its app/shared in place of the pinned
+  # submodule, and runs only the shared tests — against that app's Socle,
+  # through its vitest config and string registration.
+  #
+  # So a change here is tested before any app bumps to it, and still with no
+  # Socle dependency in this repo: the Socle under test is whatever
+  # point-capture ships, printed below. A failure that is really version skew
+  # (point-capture behind on Socle) reads as such from that line.
+  #
+  # Runs point-capture's main, not a pinned commit. If its main is itself
+  # broken, this job is red for a reason that is not ours — rerun once it is
+  # fixed rather than chasing it here.
+  capture:
+    # Same pin as point-capture's own CI (Playwright 1.60.0 cannot install on
+    # ubuntu-latest's 26.04). Nothing here installs browsers, but staying on
+    # the consumer's runner keeps "passes there, fails here" off the table.
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the consumer app
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/point-capture
+          submodules: false
+
+      - name: Check out this commit as its app/shared
+        uses: actions/checkout@v4
+        with:
+          path: app/shared
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Report the Socle version under test
+        run: node -e "console.log('Socle', require('./_lib/lib-version.json').version)"
+
+      - name: Shared tests, capture/ included
+        run: npx vitest run app/shared
 
   # Post-merge canary, not a merge gate. Shared code is identical bytes in
   # every consumer, so a failure in one app and not another is a fact about
