@@ -180,7 +180,7 @@ class TouchTarget extends Gestures(AppElement) {
            already says "something's pending" without relying on hue, and
            its own colour then answers *why* — amber for an ordinary
            touch, red for a point a card just awarded (pending-source, set
-           by bout-capture's _markPending) — so a referee can tell at a
+           by bout-capture's _syncPending) — so a referee can tell at a
            glance whether the last point came with a card attached.
            visibility, not display: the dot sits in the same vertical flex
            column as #name/#score (#surface is justify-content: center), so
@@ -279,7 +279,7 @@ class TouchTarget extends Gestures(AppElement) {
         :host([flashing]) #score { color: rgba(255,255,255,0.28); transition: none; }
         /* This half can ALSO already be [pending] — an earlier point this
            same halt that the clock hasn't restarted since (see
-           bout-capture's _markPending). That amber is still true and
+           bout-capture's _notePendingActs). That amber is still true and
            stays, but it mutes exactly like the plain case above: the
            point in that pending, held in amber, had nothing to do with
            THIS flash, so it reads just as "not the half that just
