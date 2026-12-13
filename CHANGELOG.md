@@ -4,6 +4,24 @@ What changed in `fencing-shared`, by version. The versioning rules — what
 counts as the public surface, and what a minor or a patch means before 1.0 —
 are in the [README](README.md#versioning).
 
+## 0.1.2 — 2026-12-13
+
+Review follow-ups to 0.1.1; no change to the public surface.
+
+### Changed
+
+- `<bout-capture>`: `_markPending` renamed `_notePendingActs` (it records the
+  acts of a halt; `_syncPending` sets the marks), and its list is created
+  once in `subscribe()`.
+- CI: the workflow's token is read-only (`permissions: contents: read`).
+
+### Added
+
+- Tests: voiding a double puts out both sides' marks; restarting the clock
+  puts every mark out and a later reinstatement cannot relight one. The
+  card-picker's ceiling test now bypasses the button through the DOM rather
+  than calling a private method.
+
 ## 0.1.1 — 2026-12-13
 
 ### Fixed

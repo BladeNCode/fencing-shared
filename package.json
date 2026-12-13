@@ -1,6 +1,6 @@
 {
   "name": "fencing-shared",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Shared fencing-domain modules for the BladeNCode fencing apps. Not published \u2014 submoduled into each app.",
