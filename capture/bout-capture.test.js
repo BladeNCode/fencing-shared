@@ -126,6 +126,42 @@ describe('bout-capture', () => {
     expect(emitted[1].payload).toMatchObject({ targetEventId: 'e1', reason: 'undo' });
   });
 
+  it('voiding the point that lit a side puts its mark out, and reinstating relights it', async () => {
+    const tapB = sr().querySelector('#tap-b');
+    await hold(tapB);
+    expect(tapB.hasAttribute('pending')).toBe(true); // before the host echoes it
+
+    const { payload } = emitted.find(e => e.type === 'touch:scored');
+    const scored = { eventId: 'e1', id: payload.touchId, ...payload, voided: false };
+    el.touches = [scored];
+    expect(tapB.hasAttribute('pending')).toBe(true);
+
+    el.touches = [{ ...scored, voided: true }];
+    expect(tapB.hasAttribute('pending')).toBe(false);
+    expect(tapB.hasAttribute('pending-source')).toBe(false);
+
+    el.touches = [scored];
+    expect(tapB.getAttribute('pending-source')).toBe('touch');
+  });
+
+  it('withdrawing a red puts out its rack mark and its point\'s mark', async () => {
+    sr().querySelector('#card-picker').dispatchEvent(new CustomEvent('card-apply', { detail: { side: 'A', cardType: 'red' } }));
+    const card = emitted.find(e => e.type === 'card:issued').payload;
+    const point = emitted.find(e => e.type === 'touch:scored').payload;
+    const rackA = sr().querySelector('#rack-a');
+    const tapB = sr().querySelector('#tap-b');
+    expect(rackA.getAttribute('card-pending')).toBe('red');
+    expect(tapB.getAttribute('pending-source')).toBe('card');
+
+    el.touches = [{ eventId: 'e2', id: point.touchId, ...point, voided: true }];
+    el.officiating = [
+      { eventId: 'e1', id: card.cardId, kind: 'card', ...card },
+      { eventId: 'e3', id: 'e3', kind: 'card-revoked', ...card, targetCardId: card.cardId },
+    ];
+    expect(rackA.hasAttribute('card-pending')).toBe(false);
+    expect(tapB.hasAttribute('pending')).toBe(false);
+  });
+
   it('passes sound changes on to the host and onto the clock', () => {
     const changes = [];
     el.addEventListener('sound-prefs-change', e => changes.push(e.detail.prefs));

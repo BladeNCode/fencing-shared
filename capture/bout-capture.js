@@ -10,6 +10,7 @@ import {
   scoreTouch, scoreDouble, issueCard, withdrawCard, voidTouches, completeBout, updateClock,
   reinstateTouches, reinstateCard,
 } from '../schema/commands.js';
+import { isCardWithdrawn } from '../schema/bout.js';
 import './touch-target.js';
 import './match-timer.js';
 import './card-rack.js';
@@ -137,13 +138,19 @@ class BoutCapture extends AppElement {
   get touches() { return this._touches ?? []; }
   set touches(value) {
     this._touches = value ?? [];
-    if (this._ready) this._log.touches = this._touches;
+    if (this._ready) {
+      this._log.touches = this._touches;
+      this._syncPending();
+    }
   }
 
   get officiating() { return this._officiating ?? []; }
   set officiating(value) {
     this._officiating = value ?? [];
-    if (this._ready) this._log.officiating = this._officiating;
+    if (this._ready) {
+      this._log.officiating = this._officiating;
+      this._syncPending();
+    }
   }
 
   // Only the FIRST value is the saved clock. Every later one is this screen's
@@ -274,9 +281,11 @@ class BoutCapture extends AppElement {
     return { bout: this._bout, touches: this.touches, officiating: this.officiating };
   }
 
+  // Returns what it emitted, so an act can note the ids it created.
   _emit(events) {
-    if (!events.length) return;
+    if (!events.length) return events;
     this.dispatchEvent(new CustomEvent('bout-events', { bubbles: true, composed: true, detail: { events } }));
+    return events;
   }
 
   _exit() {
@@ -472,8 +481,7 @@ class BoutCapture extends AppElement {
   // referees were skipping.
   _onScore(side) {
     this._timer.halt();
-    this._emit(scoreTouch(this._aggregate, { side, clock: this._clockStamp() }));
-    this._markPending(side);
+    this._markPending(this._emit(scoreTouch(this._aggregate, { side, clock: this._clockStamp() })));
     this._beginCrossFlash(side);
   }
 
@@ -481,9 +489,7 @@ class BoutCapture extends AppElement {
   // other half with, and both names/scores go amber instead.
   _onDouble() {
     this._timer.halt();
-    this._emit(scoreDouble(this._aggregate, { clock: this._clockStamp() }));
-    this._markPending('A');
-    this._markPending('B');
+    this._markPending(this._emit(scoreDouble(this._aggregate, { clock: this._clockStamp() })));
   }
 
   // Cross-fill: the moment one side scores, the OTHER half briefly takes
@@ -536,29 +542,57 @@ class BoutCapture extends AppElement {
     this.shadowRoot.querySelector('main').removeAttribute('data-flashing');
   }
 
-  // Marks `side`'s name/score amber until the clock restarts — set for any
-  // touch logged while halted, including a red card's point. `source`
-  // ('touch' or 'card') drives the pending dot's colour, so a referee can
-  // tell at a glance *why* this side is pending. The latest source wins.
-  _markPending(side, source = 'touch') {
-    const el = this._half(side);
-    el.setAttribute('pending', '');
-    el.setAttribute('pending-source', source);
-  }
-
-  // Marks the card just issued to `side` amber, by type, until the clock
-  // restarts — every card kind, since any of them is a change made during
-  // this halt.
-  _markCardPending(side, cardType) {
-    this.shadowRoot.querySelector(`#rack-${side.toLowerCase()}`).setAttribute('card-pending', cardType);
+  // "Changed since the clock last stopped": a side's name/score goes amber
+  // for a touch logged during this halt (a red card's point included), and
+  // its rack marks the card just issued, by type. Both clear when the clock
+  // restarts.
+  //
+  // Derived, not set: the acts of this halt are remembered by id, and the
+  // marks are recomputed from the live touches and cards. So voiding the
+  // point that lit a side — or withdrawing the card — puts the mark out, and
+  // Undo lights it again. An id not yet back from the host counts as
+  // standing: the write is in flight, not undone.
+  //
+  // `source` ('touch' or 'card') drives the pending dot's colour, so a
+  // referee can tell at a glance *why* this side is pending. The latest
+  // still-standing act wins.
+  _markPending(events) {
+    this._pendingActs ??= [];
+    for (const { type, payload } of events) {
+      if (type === 'touch:scored') {
+        this._pendingActs.push({
+          side: payload.scoredBy, touchId: payload.touchId,
+          source: payload.awardedByCardId ? 'card' : 'touch',
+        });
+      } else if (type === 'card:issued') {
+        this._pendingActs.push({ side: payload.against, cardId: payload.cardId, cardType: payload.cardType });
+      }
+    }
+    this._syncPending();
   }
 
   _clearPending() {
+    this._pendingActs = [];
+    this._syncPending();
+  }
+
+  _syncPending() {
+    const standing = act => {
+      if (act.cardId) return !isCardWithdrawn(this.officiating, act.cardId);
+      const touch = this.touches.find(x => x.touchId === act.touchId);
+      return !touch || !touch.voided;
+    };
+    const live = (this._pendingActs ?? []).filter(standing);
     for (const side of ['A', 'B']) {
+      const touch = live.findLast(a => a.side === side && a.touchId);
+      const card = live.findLast(a => a.side === side && a.cardId);
       const el = this._half(side);
-      el.removeAttribute('pending');
-      el.removeAttribute('pending-source');
-      this.shadowRoot.querySelector(`#rack-${side.toLowerCase()}`).removeAttribute('card-pending');
+      el.toggleAttribute('pending', !!touch);
+      if (touch) el.setAttribute('pending-source', touch.source);
+      else el.removeAttribute('pending-source');
+      const rack = this.shadowRoot.querySelector(`#rack-${side.toLowerCase()}`);
+      if (card) rack.setAttribute('card-pending', card.cardType);
+      else rack.removeAttribute('card-pending');
     }
   }
 
@@ -595,11 +629,9 @@ class BoutCapture extends AppElement {
     // the referee feels scoring one by hand. Other cards get the short
     // pulse: something happened, but nothing reached the board.
     buzz(cardType === 'red' ? BUZZ_SCORE : BUZZ_CLOCK);
-    this._emit(issueCard(this._aggregate, { against, cardType, clock: this._clockStamp() }));
     // Deliberately no cross-fill flash, even for a red awarding a point, so
     // that colour stays reserved for a direct scoring gesture.
-    this._markCardPending(against, cardType);
-    if (cardType === 'red') this._markPending(against === 'A' ? 'B' : 'A', 'card');
+    this._markPending(this._emit(issueCard(this._aggregate, { against, cardType, clock: this._clockStamp() })));
     toast(t('capture.toast.card', { card: cardInline(cardType), fencer: sideLabel(this._bout, against) }), 'info');
   }
 
