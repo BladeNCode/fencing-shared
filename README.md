@@ -112,12 +112,45 @@ Those layers import nothing from Socle, so they run here with only `vitest` and
 `app/shared/**/*.test.js` glob, against that app's library version. That is how
 library drift surfaces at the consumer.
 
+This repo's CI runs them too, by borrowing a consumer: its `capture` job checks
+out point-capture, puts the commit under test into its `app/shared`, and runs
+`npx vitest run app/shared` there. So a change is tested before any app bumps
+to it. To do the same locally, run that command from an app whose `app/shared`
+holds your working copy.
+
 There is deliberately **no Socle dependency here, not even a dev one.** A
 `file:` path to one app's `_lib/` would pin shared code to that app's copy and
 destroy the drift signal the arrangement exists to produce.
 
 If a `schema/` test ever needs `boot()` or a DOM, the domain logic has regrown
 a dependency on an app's state shape — fix the code, not the test.
+
+## Versioning
+
+Tagged with semver (`v0.1.0`, …), recorded in [CHANGELOG.md](CHANGELOG.md),
+with the same number in `package.json`. Apps pin by submodule commit as before;
+the tag gives that commit a name, and an app's submodule bump says which
+version it moves to (`chore: bump the shared submodule to v0.1.1 — …`).
+
+**The public surface** — what a version number promises about:
+
+- `vocabulary/` — event types and reason codes. **Additive only, at any
+  version**: renaming or repurposing one rewrites stored history, so no
+  version bump can license it.
+- `schema/` — the fold's aggregate shape (`{ bout, touches, officiating,
+  clock }`), `applyBoutEvent`, and every export of `commands.js`.
+- `capture/` — each component's properties, methods and emitted events, as
+  documented at the top of its file (`<bout-capture>` above all).
+- `strings/en.js` — its keys. A consumer may override them.
+
+**Before 1.0** — while the second consumer is still being built:
+
+- **minor** (`0.x.0`) for a breaking change to the surface above;
+- **patch** (`0.x.y`) for anything else: fixes, additions, internals, tests.
+
+A changelog entry for a minor names what breaks and what a consumer has to
+change. 1.0 is when a second app consumes it and the surface has held still
+long enough to promise more.
 
 ## Licence
 
