@@ -14,6 +14,11 @@ on:
     branches: [main]
   pull_request:
 
+# Both jobs only read: this repo, and point-capture (public). The commented
+# `consumers` canary below would need its own token, not a wider default.
+permissions:
+  contents: read
+
 jobs:
   gate:
     runs-on: ubuntu-latest
